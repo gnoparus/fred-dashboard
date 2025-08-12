@@ -1,103 +1,304 @@
-import Image from "next/image";
+'use client';
+
+import { useState, useEffect } from 'react';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, ResponsiveContainer } from 'recharts';
+import Sidebar from './components/Sidebar';
+import { fredAPI, ChartDataPoint } from './services/fredAPI';
+
+// Chart data state interface
+interface ChartState {
+  data: ChartDataPoint[];
+  loading: boolean;
+  error: string | null;
+}
+
+function ChartCard({ 
+  title, 
+  children, 
+  loading = false, 
+  error = null, 
+  className = "",
+  onRetry
+}: { 
+  title: string; 
+  children: React.ReactNode; 
+  loading?: boolean;
+  error?: string | null;
+  className?: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <div className={`bg-gray-200 rounded-lg p-2 flex flex-col h-full ${className}`}>
+      <h2 className="text-base lg:text-lg font-bold mb-2 text-black">{title}</h2>
+      <div className="flex-1 w-full">
+        {loading ? (
+          <div className="flex items-center justify-center h-full">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+            <span className="ml-2 text-gray-600">Loading data...</span>
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center h-full text-center">
+            <div className="text-red-600 mb-2">⚠️ Error loading data</div>
+            <div className="text-sm text-gray-600 mb-4">{error}</div>
+            {onRetry && (
+              <button 
+                onClick={onRetry}
+                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        ) : (
+          children
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  
+  // Chart data states
+  const [cpiData, setCpiData] = useState<ChartState>({ data: [], loading: true, error: null });
+  const [laborData, setLaborData] = useState<ChartState>({ data: [], loading: true, error: null });
+  const [treasury10YearData, setTreasury10YearData] = useState<ChartState>({ data: [], loading: true, error: null });
+  const [treasury3MonthData, setTreasury3MonthData] = useState<ChartState>({ data: [], loading: true, error: null });
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+  // Fetch data on component mount
+  useEffect(() => {
+    const fetchData = async () => {
+      // Fetch CPI data
+      try {
+        setCpiData(prev => ({ ...prev, loading: true, error: null }));
+        const cpi = await fredAPI.getCPIData(60);
+        setCpiData({ data: cpi, loading: false, error: null });
+      } catch (error) {
+        setCpiData({ data: [], loading: false, error: error instanceof Error ? error.message : 'Failed to load CPI data' });
+      }
+
+      // Fetch unemployment data
+      try {
+        setLaborData(prev => ({ ...prev, loading: true, error: null }));
+        const unemployment = await fredAPI.getUnemploymentData(60);
+        setLaborData({ data: unemployment, loading: false, error: null });
+      } catch (error) {
+        setLaborData({ data: [], loading: false, error: error instanceof Error ? error.message : 'Failed to load unemployment data' });
+      }
+
+      // Fetch 10-year treasury data
+      try {
+        setTreasury10YearData(prev => ({ ...prev, loading: true, error: null }));
+        const treasury10 = await fredAPI.get10YearTreasuryData(60);
+        setTreasury10YearData({ data: treasury10, loading: false, error: null });
+      } catch (error) {
+        setTreasury10YearData({ data: [], loading: false, error: error instanceof Error ? error.message : 'Failed to load 10-year treasury data' });
+      }
+
+      // Fetch 3-month treasury data
+      try {
+        setTreasury3MonthData(prev => ({ ...prev, loading: true, error: null }));
+        const treasury3 = await fredAPI.get3MonthTreasuryData(60);
+        setTreasury3MonthData({ data: treasury3, loading: false, error: null });
+      } catch (error) {
+        setTreasury3MonthData({ data: [], loading: false, error: error instanceof Error ? error.message : 'Failed to load 3-month treasury data' });
+      }
+    };
+
+    fetchData();
+  }, []);
+
+  // Retry functions
+  const retryCPI = async () => {
+    try {
+      setCpiData(prev => ({ ...prev, loading: true, error: null }));
+      const cpi = await fredAPI.getCPIData(60);
+      setCpiData({ data: cpi, loading: false, error: null });
+    } catch (error) {
+      setCpiData({ data: [], loading: false, error: error instanceof Error ? error.message : 'Failed to load CPI data' });
+    }
+  };
+
+  const retryLabor = async () => {
+    try {
+      setLaborData(prev => ({ ...prev, loading: true, error: null }));
+      const unemployment = await fredAPI.getUnemploymentData(60);
+      setLaborData({ data: unemployment, loading: false, error: null });
+    } catch (error) {
+      setLaborData({ data: [], loading: false, error: error instanceof Error ? error.message : 'Failed to load unemployment data' });
+    }
+  };
+
+  const retry10Year = async () => {
+    try {
+      setTreasury10YearData(prev => ({ ...prev, loading: true, error: null }));
+      const treasury10 = await fredAPI.get10YearTreasuryData(60);
+      setTreasury10YearData({ data: treasury10, loading: false, error: null });
+    } catch (error) {
+      setTreasury10YearData({ data: [], loading: false, error: error instanceof Error ? error.message : 'Failed to load 10-year treasury data' });
+    }
+  };
+
+  const retry3Month = async () => {
+    try {
+      setTreasury3MonthData(prev => ({ ...prev, loading: true, error: null }));
+      const treasury3 = await fredAPI.get3MonthTreasuryData(60);
+      setTreasury3MonthData({ data: treasury3, loading: false, error: null });
+    } catch (error) {
+      setTreasury3MonthData({ data: [], loading: false, error: error instanceof Error ? error.message : 'Failed to load 3-month treasury data' });
+    }
+  };
+
+  return (
+    <div className="h-screen bg-gray-100 flex overflow-hidden">
+      <Sidebar isOpen={sidebarOpen} setIsOpen={setSidebarOpen} />
+      
+      {/* Main content */}
+      <div className="flex-1 flex flex-col h-full">
+        {/* Header */}
+        <div className="bg-white border-b border-gray-200 px-4 py-3">
+          <h1 className="text-2xl font-bold text-gray-900 mb-1">
+            Economic Indicators Dashboard
+          </h1>
+          <p className="text-sm text-gray-600">
+            Real-time economic data from the Federal Reserve Economic Data (FRED) system
+          </p>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+
+        {/* Charts */}
+        <div className="flex-1 p-2 overflow-hidden">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 h-full">
+            <ChartCard 
+              title="CPI - last five years" 
+              loading={cpiData.loading} 
+              error={cpiData.error}
+              onRetry={retryCPI}
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={cpiData.data}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis 
+                    dataKey="label" 
+                    interval="preserveStartEnd"
+                    tick={{ fontSize: 12 }}
+                    angle={-45}
+                    textAnchor="end"
+                    height={80}
+                  />
+                  <YAxis 
+                    tick={{ fontSize: 12 }}
+                    label={{ value: 'Growth rate (%)', angle: -90, position: 'insideLeft' }}
+                  />
+                  <Line 
+                    type="monotone" 
+                    dataKey="value" 
+                    stroke="#2563EB" 
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </ChartCard>
+
+            <ChartCard 
+              title="Unemployment Rate" 
+              loading={laborData.loading} 
+              error={laborData.error}
+              onRetry={retryLabor}
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={laborData.data}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis 
+                    dataKey="label" 
+                    interval="preserveStartEnd"
+                    tick={{ fontSize: 12 }}
+                    angle={-45}
+                    textAnchor="end"
+                    height={80}
+                  />
+                  <YAxis 
+                    tick={{ fontSize: 12 }}
+                    label={{ value: 'Percent', angle: -90, position: 'insideLeft' }}
+                  />
+                  <Line 
+                    type="monotone" 
+                    dataKey="value" 
+                    stroke="#2563EB" 
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </ChartCard>
+
+            <ChartCard 
+              title="Interest Rates: 10-Year Treasury" 
+              loading={treasury10YearData.loading} 
+              error={treasury10YearData.error}
+              onRetry={retry10Year}
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={treasury10YearData.data}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis 
+                    dataKey="label" 
+                    interval="preserveStartEnd"
+                    tick={{ fontSize: 12 }}
+                    angle={-45}
+                    textAnchor="end"
+                    height={80}
+                  />
+                  <YAxis 
+                    tick={{ fontSize: 12 }}
+                    label={{ value: 'Percent', angle: -90, position: 'insideLeft' }}
+                  />
+                  <Line 
+                    type="monotone" 
+                    dataKey="value" 
+                    stroke="#2563EB" 
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </ChartCard>
+
+            <ChartCard 
+              title="Interest Rates: 3-Month Treasury" 
+              loading={treasury3MonthData.loading} 
+              error={treasury3MonthData.error}
+              onRetry={retry3Month}
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={treasury3MonthData.data}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis 
+                    dataKey="label" 
+                    interval="preserveStartEnd"
+                    tick={{ fontSize: 12 }}
+                    angle={-45}
+                    textAnchor="end"
+                    height={80}
+                  />
+                  <YAxis 
+                    tick={{ fontSize: 12 }}
+                    label={{ value: 'Percent', angle: -90, position: 'insideLeft' }}
+                  />
+                  <Line 
+                    type="monotone" 
+                    dataKey="value" 
+                    stroke="#2563EB" 
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </ChartCard>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
